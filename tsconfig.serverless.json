@@ -1,0 +1,6 @@
+{
+  "extends": "./backend/tsconfig.json",
+  "compilerOptions": { "noEmit": true },
+  "include": ["api/**/*.ts", "backend/src/**/*.ts"],
+  "exclude": ["backend/src/tests", "backend/dist", "node_modules"]
+}
