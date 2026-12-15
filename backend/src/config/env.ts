@@ -30,6 +30,8 @@ export const env = z
     ),
     GROQ_API_KEY: z.string().default(""),
     GROQ_MODEL: z.string().default(""),
+    GEMINI_API_KEY: z.string().trim().default(""),
+    GEMINI_MODEL: z.string().trim().default(""),
     FOOD_QUANTITY_BUFFER_PERCENT: z.coerce.number().min(0).max(50).default(5),
   })
   .parse(process.env);

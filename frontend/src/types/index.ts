@@ -38,6 +38,8 @@ export type Stock = {
   notes?: string;
 };
 export type Advice = {
+  provider?: "groq" | "gemini";
+  model?: string;
   analysisOverview?: AnalysisOverview;
   keyFindings?: { title: string; description: string; category: string }[];
   quantityComparisons?: QuantityComparison[];
@@ -104,6 +106,7 @@ export type ScheduleChange = {
   reason: string;
 };
 export type GeneratedSchedule = {
+  provider?: "groq" | "gemini";
   _id: string;
   generationType: "schedule";
   weeklyMenu: Day[];

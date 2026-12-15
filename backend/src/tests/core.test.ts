@@ -261,7 +261,7 @@ describe("provider handling with mocks", () => {
     expect((await generateAI({}, mock)).weeklyMenu).toHaveLength(7);
     expect(mock).toHaveBeenCalledTimes(2);
     const sent = JSON.parse(mock.mock.calls[0][1].body);
-    expect(sent.max_completion_tokens).toBe(4096);
+    expect(sent.max_completion_tokens).toBe(3072);
     expect(sent.response_format.type).toBe("json_object");
   });
   it("does not endlessly retry provider-side invalid JSON", async () => {

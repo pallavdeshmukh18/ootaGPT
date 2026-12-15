@@ -6,7 +6,7 @@ A practical smart mess management and food waste optimisation application for a 
 
 ## Problem and solution
 
-Fixed menus and preparation quantities can overlook attendance, available stock and historical waste. OotaGPT records plate waste, unserved cooked surplus and preparation waste separately, computes deterministic analytics, and asks Groq for practical menu and operational suggestions. No custom machine learning model is trained.
+Fixed menus and preparation quantities can overlook attendance, available stock and historical waste. OotaGPT records plate waste, unserved cooked surplus and preparation waste separately, computes deterministic analytics, and asks Groq (with automatic Gemini fallback) for practical menu and operational suggestions. No custom machine learning model is trained.
 
 ## Features
 
@@ -22,7 +22,7 @@ All pages include loading/error/empty handling; mutations show toast feedback. T
 
 ## Stack and architecture
 
-React + Vite + TypeScript + Tailwind CSS + React Router + Recharts → same-origin `/api` → one Express Node.js Function on Vercel → Mongoose + MongoDB Atlas. Only the backend calls Groq. Analytics are shared by the dashboard and AI input preparation.
+React + Vite + TypeScript + Tailwind CSS + React Router + Recharts → same-origin `/api` → one Express Node.js Function on Vercel → Mongoose + MongoDB Atlas. Only the backend calls Groq and Gemini. Analytics are shared by the dashboard and AI input preparation.
 
 ```text
 OotaGPT/
@@ -42,7 +42,7 @@ OotaGPT/
 │   ├── src/
 │   │   ├── config/              # Validated environment
 │   │   ├── models/              # Four Mongoose models
-│   │   ├── services/            # Analytics and Groq
+│   │   ├── services/            # Analytics and AI providers
 │   │   ├── validators/          # Shared Zod request/response schemas
 │   │   ├── tests/               # Unit, mocked provider and isolated DB tests
 │   │   ├── app.ts               # REST routes and central error handling
@@ -75,7 +75,7 @@ If port 5000 is occupied (for example, by macOS AirPlay Receiver), set `PORT=500
 
 Open http://localhost:5173. Browser API requests use http://localhost:5173/api and are proxied to the local Express port (5000 by default). `npm install` at the root installs both workspaces. `npm run dev` starts both concurrently and stops both when interrupted.
 
-Local server variables can live in root `.env` or the existing `backend/.env`. Process variables take precedence, followed by root `.env`, then `backend/.env`. Tests never load these files; Vercel production reads `process.env` directly. Only MongoDB connectivity is required for core functionality. Groq credentials can remain blank.
+Local server variables can live in root `.env` or the existing `backend/.env`. Process variables take precedence, followed by root `.env`, then `backend/.env`. Tests never load these files; Vercel production reads `process.env` directly. Only MongoDB connectivity is required for core functionality. AI provider credentials can remain blank.
 
 ### MongoDB Atlas
 
@@ -99,13 +99,34 @@ Backend (`backend/.env`):
 | `FRONTEND_URL`                 | Optional extra authorised origin; not required in production |
 | `GROQ_API_KEY`                 | Optional backend-only Groq key                               |
 | `GROQ_MODEL`                   | Optional supported Groq model ID                             |
+| `GEMINI_API_KEY`               | Optional backend-only Google AI Studio key                   |
+| `GEMINI_MODEL`                 | Optional Gemini model ID; `gemini-3.5-flash-lite`            |
 | `FOOD_QUANTITY_BUFFER_PERCENT` | Heuristic buffer, default `5`, valid 0–50                    |
 
 The frontend needs no environment variables. Requests always use relative `/api` URLs. The Vite development proxy reads `PORT` from process/root/backend environment configuration (default 5000). `VITE_API_URL` is ignored and can be removed from old local files. Never put secrets in `VITE_` variables.
 
-### Groq
+### AI providers: Groq primary, Gemini fallback
 
-Create an API key in the Groq console and choose a model currently available to your account that supports JSON object mode. Set `GROQ_API_KEY` and `GROQ_MODEL`, then restart the backend. Check [Groq's structured output documentation](https://console.groq.com/docs/structured-outputs) for current model availability. The integration uses strict JSON Schema output for GPT-OSS 20B/120B and JSON object mode for other configured models, with Zod validation and one structure-repair retry.
+Groq remains primary. Each generation uses the same system instructions, aggregated analytics, manager constraints and Zod schema regardless of provider. A valid Groq response returns immediately; Gemini is called sequentially only after an eligible Groq failure. Both insights (including the legacy combined endpoint) and schedule generation/revisions use this shared service. Only the final locally validated result is saved, with its actual `provider` and `model`; legacy records without `provider` remain readable. The UI shows no intermediate provider error and preserves its previous result if generation fails.
+
+Create a key in the [Groq console](https://console.groq.com/keys) and select an available model supporting JSON output. GPT-OSS 20B/120B use strict JSON Schema; other configured Groq models use JSON object mode. See [Groq structured outputs](https://console.groq.com/docs/structured-outputs).
+
+For Gemini, obtain a Developer API key from [Google AI Studio](https://aistudio.google.com/api-keys). Add these server-side settings to `backend/.env` locally and to the appropriate Production/Preview environments in Vercel:
+
+```env
+GEMINI_API_KEY=your_google_ai_studio_api_key
+GEMINI_MODEL=gemini-3.5-flash-lite
+```
+
+Keep `GROQ_API_KEY` and `GROQ_MODEL` for primary generation. Both pairs are independently optional: both means Groq then Gemini; one complete pair means that provider alone; neither leaves AI unavailable while non-AI features keep working. A partial pair is skipped. Restart the local backend after changing environment variables; Vercel changes require a redeploy. Never use a `VITE_` prefix for either key.
+
+The official [Gemini 3.5 Flash-Lite documentation](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) lists this stable low-latency model with structured output support (verified December 15, 2026). Model IDs stay configurable because availability and account quotas change. Confirm access in AI Studio; incompatible/unavailable models produce a safe generation error rather than invalid persisted data. Gemini uses the official `@google/genai` SDK, JSON MIME type and JSON Schema, followed by the same local Zod validation. No account-specific live Gemini compatibility check is possible without its key.
+
+Fallback handles rate limits/token quota, 5xx, timeouts/network errors, invalid JSON/schema, invalid credentials, and unavailable/unsupported models. Quota failures switch immediately, without retries or waiting for reset. Safety refusals are terminal and never trigger fallback. Application input validation and database errors remain outside the fallback service. If all configured fallback services fail, the UI receives “AI services are temporarily unavailable. Please try again later.” Groq-only configurations retain their existing actionable errors.
+
+All attempts share one **30-second deadline** within the unchanged 60-second Vercel function. With both providers configured, Groq gets at most 14 seconds; Gemini gets up to 15 seconds within the remaining budget, with 500ms reserved for finishing. No provider starts with less than 1 second remaining. Requests are aborted on timeout/completion; aborting cannot cancel work already executing at the remote provider. Gemini SDK retries are explicitly disabled (`attempts: 1`). Groq-only configurations retain one repair retry for malformed output within the same deadline; no quota retries. Insights allow 3,072 output tokens and schedules 4,096. Existing 30-day aggregated evidence, instruction limits and deterministic calculations are retained.
+
+Safe structured `[AI]` function logs record operation, provider/model, duration, success/failure category, fallback, final provider and token counts when available. They exclude keys, prompts, raw responses and stored data. Vercel logs provide diagnostics; no extra infrastructure is used. Fallback improves availability but cannot guarantee it: both providers can exhaust quota or fail, and instance-local application rate/concurrency controls still apply.
 
 ## Seed data
 
@@ -120,14 +141,14 @@ npm run dev          # Both apps
 npm run seed         # Non-destructive demo data
 npm run typecheck    # Both TypeScript projects
 npm run lint         # ESLint for both workspaces
-npm test             # Business logic, mocked Groq and isolated MongoDB HTTP tests
+npm test             # Business logic, mocked providers and isolated MongoDB HTTP tests
 npm run build        # frontend/dist and backend/dist
 npm run start -w backend
 ```
 
-Integration tests use `mongodb-memory-server`, which launches a real isolated MongoDB process with an ephemeral database. The first test run downloads a MongoDB binary and needs network/localhost process permissions. No application database or Groq credentials are used. Unit/provider tests alone: `npm exec -w backend -- vitest run src/tests/core.test.ts`.
+Integration tests use `mongodb-memory-server`, which launches a real isolated MongoDB process with an ephemeral database. The first test run downloads a MongoDB binary and needs network/localhost process permissions. No application database or live provider credentials are used. Unit/provider tests alone: `npm exec -w backend -- vitest run src/tests/core.test.ts`.
 
-Production uses the single-project Vercel configuration below. `npm run start -w backend` is retained for a conventional local Node server, but is never executed by the Vercel function. `npm run build` builds the static frontend, compiles the backend and checks the serverless entry without opening database connections or calling Groq.
+Production uses the single-project Vercel configuration below. `npm run start -w backend` is retained for a conventional local Node server, but is never executed by the Vercel function. `npm run build` builds the static frontend, compiles the backend and checks the serverless entry without opening database connections or calling AI providers.
 
 ## Database collections
 
@@ -182,7 +203,7 @@ Menu combinations are grouped after trimming, lowercasing, collapsing spaces and
 
 ## AI workflow and limitations
 
-The backend retrieves the current menu, inventory and the last 30 calendar days of logs, calculates totals, attendance, daily trends, meal statistics, preparation/consumption ratios, inventory expiry counts and the top 10 waste-associated menu combinations. It sends this bounded evidence and optional constraints to Groq. The model provides explanations and menu ideas; numerical cooking suggestions are always replaced with backend calculations. JSON is validated, retried once if structurally invalid, and saved only after validation. Each provider attempt times out after at most 14 seconds and both attempts share a 30-second deadline, within the configured 60-second function duration. Generation is limited to three requests/minute/IP and one concurrent generation per function instance. These are best-effort, instance-local controls; parallel instances have independent memory.
+The backend retrieves the current menu, inventory and the last 30 calendar days of logs, calculates totals, attendance, daily trends, meal statistics, preparation/consumption ratios, inventory expiry counts and the top 10 waste-associated menu combinations. It sends this bounded evidence and optional constraints to the shared Groq/Gemini service. The model provides explanations and menu ideas; numerical cooking suggestions are always replaced with backend calculations. JSON is locally validated and saved only after validation. Groq and Gemini share one 30-second deadline; see the provider section for timeouts and retry rules. Generation is limited to three requests/minute/IP and one concurrent generation per function instance. These are best-effort, instance-local controls; parallel instances have independent memory.
 
 The prompt forbids unsafe use of expired ingredients, discarded plate waste or cooked surplus, fabricated historical statistics, guaranteed reduction and unsupported nutrition claims. LLM text can still be imperfect and requires operator review. Exact recipes and ingredient needs are unavailable; suggested purchases are qualitative. No historical logs means waste-based recommendations are unavailable, although menu/inventory suggestions are allowed. Missing API keys, provider outages or invalid output leave the rest of the application functional.
 
@@ -190,7 +211,7 @@ No authentication, student accounts, payments, attendance system, automatic inve
 
 ## Browser checks
 
-`npm run test:e2e` uses locally installed Google Chrome and the running frontend at port 5173. **Run this against an isolated seeded demo database**, since it adds/deletes test records and temporarily edits/restores a menu cell. Start both applications with `npm run dev` first. These checks cover desktop CRUD, menu persistence after refresh, missing AI credentials and a 390px mobile drawer/layout. The AI credential error check expects blank Groq credentials.
+`npm run test:e2e` uses locally installed Google Chrome and the running frontend at port 5173. **Run this against an isolated seeded demo database**, since it adds/deletes test records and temporarily edits/restores a menu cell. Start both applications with `npm run dev` first. These checks cover desktop CRUD, menu persistence after refresh, missing AI credentials and a 390px mobile drawer/layout. The AI credential error check expects both provider keys to be blank.
 
 ## Verification results
 
@@ -206,7 +227,7 @@ Live Groq connectivity and complete seven-day response validation were subsequen
 
 ### Troubleshooting Groq generation
 
-Restart the backend after changing `backend/.env`. Authentication errors, model availability, token/request limits and temporary outages now have distinct safe messages. Groq's HTTP 400 `json_validate_failed` / `failed_generation` responses are retried once, just like malformed successful responses. Generated output is still validated before persistence. Requests specify a 4096-token completion budget; GPT-OSS models use low reasoning effort and exclude reasoning from the returned content. Model-specific settings are not applied to other configured models.
+Restart the backend after changing `backend/.env`. Authentication errors, model availability, token/request limits and temporary outages now have distinct safe messages. Groq's HTTP 400 `json_validate_failed` / `failed_generation` responses trigger Gemini fallback when configured; Groq-only setups retain one structure-repair retry. Generated output is still validated before persistence. Insights specify a 3072-token completion budget and schedules 4096; GPT-OSS models use low reasoning effort and exclude reasoning from the returned content. Model-specific settings are not applied to other configured models.
 
 The recommendation context omits MongoDB IDs/timestamps and notes, projects only evidence fields, and rounds model-facing weights/ratios to three decimals to keep requests within provider limits. Dashboard calculations and persisted waste records retain their original precision. Live end-to-end verification with operator-approved stored data succeeded: 120 source records, seven menu days, four deterministic quantity suggestions, and successful save/retrieval of the generated recommendation.
 
@@ -237,7 +258,7 @@ The frontend and backend share **one Vercel project and domain**, deployed from 
 3. Configure Atlas Network Access for your deployment's outbound connectivity. Serverless outbound addresses may vary; use an appropriate supported network policy. Allowing `0.0.0.0/0` grants broad network reachability and should only be considered deliberately with strong credentials and deployment access protection.
 4. Import the GitHub repository into **one** Vercel project. Root Directory: the repository root (`.`), not `frontend` or `backend`.
 5. Framework Preset: **Vite**. Install Command: **`npm ci`**. Build Command: **`npm run build`**. Output Directory: **`frontend/dist`**. Node.js Version: **22.x**. The tracked `vercel.json` declares these build values and the function duration.
-6. Add server-side variables in Vercel Settings → Environment Variables for the desired Production/Preview environments: `MONGODB_URI` (required), `GROQ_API_KEY` and `GROQ_MODEL` (optional together), `FOOD_QUANTITY_BUFFER_PERCENT=5` (optional; default 5). Vercel supplies production runtime variables. `PORT`, `FRONTEND_URL` and `VITE_API_URL` are not required for production.
+6. Add server-side variables in Vercel Settings → Environment Variables for the desired Production/Preview environments: `MONGODB_URI` (required), `GROQ_API_KEY` and `GROQ_MODEL` (optional together), `GEMINI_API_KEY` and `GEMINI_MODEL` (optional fallback pair), `FOOD_QUANTITY_BUFFER_PERCENT=5` (optional; default 5). Vercel supplies production runtime variables. `PORT`, `FRONTEND_URL` and `VITE_API_URL` are not required for production.
 7. Enable **Vercel Deployment Protection** where available for the intended demo audience, then deploy. Check that your plan supports the configured `maxDuration: 60`; if lowering it, also lower the AI time budgets and allow time for DB work.
 8. Visit `https://YOUR_DOMAIN/api/health`; expect JSON with `success: true` and `data.database: connected`. Test an unknown `/api/...` URL; expect JSON 404, never frontend HTML.
 9. Open and refresh `/`, `/dashboard`, `/menu`, `/waste-log`, `/inventory` and `/recommendations`. Verify JS/CSS and `/images/indian-thali.jpg` load. The existing singular `/waste-log` page route is preserved.
@@ -270,9 +291,9 @@ These CLI commands require account access/project settings. The Vercel `devComma
 
 ### Security and serverless limits
 
-Authentication is deliberately absent. A public deployment exposes **database mutation endpoints and potentially billable Groq generation** to anyone who can access it. Protect private demonstrations with Vercel Deployment Protection where available. CORS and instance-local rate limiting are not authentication and do not prevent direct API requests. No Redis or shared limiter has been introduced.
+Authentication is deliberately absent. A public deployment exposes **database mutation endpoints and potentially billable AI generation** to anyone who can access it. Protect private demonstrations with Vercel Deployment Protection where available. CORS and instance-local rate limiting are not authentication and do not prevent direct API requests. No Redis or shared limiter has been introduced.
 
-Records persist in Atlas; in-memory generation/rate guards reset on cold starts and do not coordinate between instances. Cold starts and Atlas pool limits can affect latency. AI execution is synchronous and bounded; if a provider is slow or rate limited, generation fails safely without saving an invalid result. Keep the rest of the app usable without Groq credentials. Large all-time analytics requests may need date filters to stay within the function/query budget.
+Records persist in Atlas; in-memory generation/rate guards reset on cold starts and do not coordinate between instances. Cold starts and Atlas pool limits can affect latency. AI execution is synchronous and bounded; if a provider is slow or rate limited, generation fails safely without saving an invalid result. Keep the rest of the app usable without AI credentials. Large all-time analytics requests may need date filters to stay within the function/query budget.
 
 ### Troubleshooting deployment
 
@@ -280,7 +301,7 @@ Records persist in Atlas; in-memory generation/rate guards reset on cold starts 
 - **503 from health:** verify `MONGODB_URI`, Atlas credentials/network access and environment scope, then redeploy. Never copy the URI into a Vite variable.
 - **404 on browser refresh:** ensure the SPA rewrite and `frontend/dist` output directory are configured.
 - **Function import/module failure:** use Node 22.x, install at the root from the lockfile and include both workspaces. TypeScript uses NodeNext with `.js` import specifiers resolved to the TypeScript source during bundling.
-- **AI unavailable:** configure both Groq variables for that deployment; inspect the safe UI error for quota/model/timeout issues. Redeploy after production environment changes.
+- **AI unavailable:** configure at least one complete provider key/model pair for that deployment; inspect the safe UI error for quota/model/timeout issues. Redeploy after production environment changes.
 - **Local API proxy error:** restart both apps after changing `PORT`; make sure Express is running on that port and MongoDB is reachable. Old `VITE_API_URL` values have no effect.
 - **CLI says project settings required:** link the intended project and run `vercel pull`; a plain frontend build can succeed without any Vercel link.
 
@@ -302,8 +323,12 @@ The full seven-day timetable is the main output. Changed cells, original meal va
 
 **Apply Schedule** requires confirmation and updates only the existing active `WeeklyMenu`. It refreshes menu consumers and leaves historical waste snapshots unchanged. Failed generation/regeneration leaves the last successful proposal and typed instructions visible; no invalid output is saved. Numerical suggestions remain backend calculations, and generated actions/menus still require operator judgement. Purchase quantities and exact recipe sufficiency are not asserted.
 
-Persistence stays in the **Recommendation** collection: additive `generationType` (`insights`/`schedule`), analysis/stock/quantity snapshots, active-menu snapshot, real change list/counts, unmet constraints and optional `previousScheduleId`, alongside the original timestamps, model and inputs. Legacy records without a generation type remain readable/applicable as insights; schedules and insights have separate latest-result queries. No data migration, deletion, additional collection, environment variable or deployment project is required. Existing endpoints and the Vercel/Node.js configuration remain in place. Both AI workflows reuse the same bounded Groq client: at most two attempts, 14 seconds per attempt and a shared 30-second deadline.
+Persistence stays in the **Recommendation** collection: additive `generationType` (`insights`/`schedule`), analysis/stock/quantity snapshots, active-menu snapshot, real change list/counts, unmet constraints and optional `previousScheduleId`, alongside the original timestamps, model and inputs. Legacy records without a generation type remain readable/applicable as insights; schedules and insights have separate latest-result queries. No data migration, deletion, additional collection, environment variable or deployment project is required. Existing endpoints and the Vercel/Node.js configuration remain in place. Both AI workflows reuse the shared provider service described above, with Groq primary, Gemini fallback and one 30-second deadline.
 
 Testing commands remain `npm test`, `npm run typecheck`, `npm run lint`, `npm run build` and `npm run test:e2e`. Backend schedule tests use isolated MongoDB and mocked Groq responses. `tests/recommendations.spec.ts` uses explicitly synthetic HTTP fixtures to check UI revisions, preserved results after failure, confirmation, legacy rendering, comparisons and mobile behaviour; the existing browser tests exercise real local CRUD on a separate demo database. Live Groq checks for this enhancement use synthetic inputs only; production data is neither read nor modified by those checks.
 
 Enhancement verification: **89 backend tests and 13 browser checks passed**, together with type checking, ESLint, production builds and a cold import of the existing serverless entry without a database connection. Live Groq checks validated insights, schedule output and revision prompts using synthetic inputs. A complete local API run generated and saved a seven-day schedule from 120 synthetic records in 1.8 seconds and retrieved the same saved result. No new production deployment or push was performed.
+
+### Gemini fallback verification
+
+For this enhancement, **127 backend tests and all 13 existing browser tests passed**, including mocked provider failures, safety, deadline/abort handling, official SDK serialization/retry configuration, actual provider/model persistence, single-record creation, revision fallback and preservation of previous results. Type checking, lint, production builds and a cold import of `api/index.ts` without database/provider configuration passed. Browser checks used an isolated local MongoDB seeded with synthetic records. One live Groq request generated and validated a complete seven-day synthetic schedule. Gemini live verification remains pending because no Gemini key is configured locally; its stable model's structured-output support was verified against official documentation. No production records were accessed for these checks, and nothing was pushed or deployed.

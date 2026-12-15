@@ -8,6 +8,12 @@ import {
   expect,
   vi,
 } from "vitest";
+const gemini = vi.hoisted(() => ({ generate: vi.fn() }));
+vi.mock("@google/genai", () => ({
+  GoogleGenAI: class {
+    models = { generateContent: gemini.generate };
+  },
+}));
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import request from "supertest";
@@ -79,6 +85,9 @@ beforeEach(async () => {
   );
   env.GROQ_API_KEY = "test-key";
   env.GROQ_MODEL = "test-model";
+  env.GEMINI_API_KEY = "";
+  env.GEMINI_MODEL = "";
+  gemini.generate.mockReset();
   provider = vi
     .spyOn(globalThis, "fetch")
     .mockImplementation(async () => json(output));
@@ -373,5 +382,117 @@ describe("persisted independent schedule workflow", () => {
     expect(r.status).toBe(503);
     expect(r.body.message).toContain("Configure GROQ_API_KEY");
     expect(await models.Recommendation.countDocuments()).toBe(0);
+  });
+});
+
+describe("fallback persistence boundaries", () => {
+  const configure = () => {
+    env.GEMINI_API_KEY = "test-gemini";
+    env.GEMINI_MODEL = "gemini-3.5-flash-lite";
+    provider.mockImplementation(async () => new Response("", { status: 429 }));
+  };
+  it("persists exactly one schedule with the actual successful provider and model", async () => {
+    configure();
+    gemini.generate.mockResolvedValue({ text: JSON.stringify(output) });
+    const result = await post("/api/recommendations/schedule/generate").send(
+      {},
+    );
+    expect(result.status).toBe(201);
+    expect(result.body.data).toMatchObject({
+      provider: "gemini",
+      model: env.GEMINI_MODEL,
+    });
+    expect(await models.Recommendation.countDocuments()).toBe(1);
+    expect(provider).toHaveBeenCalledTimes(1);
+    expect(gemini.generate).toHaveBeenCalledTimes(1);
+    expect(
+      (await request(app).get("/api/recommendations/schedule/latest")).body.data
+        .provider,
+    ).toBe("gemini");
+    const revision = await post("/api/recommendations/schedule/generate").send({
+      previousScheduleId: result.body.data._id,
+      additionalInstructions: "More variety",
+    });
+    expect(revision.status).toBe(201);
+    expect(revision.body.data.previousScheduleId).toBe(result.body.data._id);
+    expect(revision.body.data.provider).toBe("gemini");
+    expect(await models.Recommendation.countDocuments()).toBe(2);
+  });
+  it("persists one insight fallback result without changing the active menu", async () => {
+    configure();
+    gemini.generate.mockResolvedValue({
+      text: JSON.stringify({
+        summary: "Synthetic insights",
+        insights: [],
+        recommendations: [],
+        weeklyMenu: week.map((d) => ({ ...d, reason: "Variety" })),
+        quantitySuggestions: [],
+        suggestedPurchases: [],
+      }),
+    });
+    const result = await post("/api/recommendations/generate").send({});
+    expect(result.status).toBe(201);
+    expect(result.body.data).toMatchObject({
+      provider: "gemini",
+      model: env.GEMINI_MODEL,
+      generationType: "insights",
+    });
+    expect(await models.Recommendation.countDocuments()).toBe(1);
+    expect(
+      (await models.WeeklyMenu.findById("active"))?.days[0].breakfast,
+    ).toEqual(week[0].breakfast);
+  });
+  it("preserves the previous result after both providers fail", async () => {
+    const saved = await post("/api/recommendations/schedule/generate").send({});
+    configure();
+    gemini.generate.mockRejectedValue({ status: 429 });
+    const failed = await post("/api/recommendations/schedule/generate").send({
+      previousScheduleId: saved.body.data._id,
+    });
+    expect(failed.status).toBe(503);
+    expect(failed.body.message).toBe(
+      "AI services are temporarily unavailable. Please try again later.",
+    );
+    expect(await models.Recommendation.countDocuments()).toBe(1);
+    expect(
+      (await request(app).get("/api/recommendations/schedule/latest")).body.data
+        ._id,
+    ).toBe(saved.body.data._id);
+  });
+  it("never saves schema-invalid fallback output", async () => {
+    configure();
+    gemini.generate.mockResolvedValue({ text: "{}" });
+    expect(
+      (await post("/api/recommendations/schedule/generate").send({})).status,
+    ).toBe(503);
+    expect(await models.Recommendation.countDocuments()).toBe(0);
+  });
+  it("does not call either provider for invalid application input", async () => {
+    configure();
+    expect(
+      (
+        await post("/api/recommendations/schedule/generate").send({
+          expectedStudents: -1,
+        })
+      ).status,
+    ).toBe(400);
+    expect(provider).not.toHaveBeenCalled();
+    expect(gemini.generate).not.toHaveBeenCalled();
+  });
+  it("does not fall back when saving the validated result fails", async () => {
+    configure();
+    provider.mockImplementation(async () => json(output));
+    const save = vi
+      .spyOn(models.Recommendation, "create")
+      .mockRejectedValueOnce(new Error("synthetic database failure"));
+    try {
+      expect(
+        (await post("/api/recommendations/schedule/generate").send({})).status,
+      ).toBe(500);
+      expect(gemini.generate).not.toHaveBeenCalled();
+      expect(await models.Recommendation.countDocuments()).toBe(0);
+    } finally {
+      save.mockRestore();
+    }
   });
 });

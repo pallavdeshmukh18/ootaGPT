@@ -415,7 +415,7 @@ export default function Recommendations() {
         title="Better planning starts here"
         description="Review the evidence. Choose the actions. Build your next weekly timetable."
       >
-        <Badge>Powered by Groq</Badge>
+        <Badge>AI-assisted planning</Badge>
       </Header>
       <div
         className="ai-tabs"

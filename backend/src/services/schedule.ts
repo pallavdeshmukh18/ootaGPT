@@ -8,17 +8,18 @@ import {
 import { normalizeMenu, UNEXPLAINED_CHANGE_REASON } from "../utils/menu.js";
 import { requestStructuredAI } from "./ai.js";
 import { schedulePrompt } from "./prompts.js";
-export function generateSchedule(
+export async function generateSchedule(
   payload: unknown,
   fetcher: typeof fetch = fetch,
 ) {
-  return requestStructuredAI(
+  const { data, provider, model } = await requestStructuredAI(
     payload,
     scheduleGenerationSchema,
     schedulePrompt(),
     fetcher,
     "weekly_mess_schedule",
   );
+  return { ...data, provider, model };
 }
 export function compareMenus(
   active: MenuDay[],

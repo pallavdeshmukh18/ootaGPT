@@ -84,6 +84,7 @@ export const Recommendation = cachedModel(
       suggestedPurchases: [Schema.Types.Mixed],
       additionalInstructions: String,
       expectedStudents: Number,
+      provider: { type: String, enum: ["groq", "gemini"] },
       model: String,
       dataRange: Schema.Types.Mixed,
     },

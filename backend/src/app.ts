@@ -283,7 +283,8 @@ app.post(
           ...inputs,
           generationType: "insights",
           ...plan.snapshot,
-          model: env.GROQ_MODEL,
+          model: output.model,
+          provider: output.provider,
           dataRange: {
             from: plan.from,
             to: plan.to,
@@ -390,7 +391,8 @@ app.post(
           ...inputs,
           generationType: "schedule",
           activeMenuSnapshot: active ?? [],
-          model: env.GROQ_MODEL,
+          model: output.model,
+          provider: output.provider,
           dataRange: {
             from: plan.from,
             to: plan.to,
