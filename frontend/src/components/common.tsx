@@ -3,6 +3,7 @@ import * as Dialog from "@radix-ui/react-alert-dialog";
 import { AlertCircle, Inbox, RefreshCw } from "lucide-react";
 import { Button } from "./ui/button";
 import { api } from "../services/api";
+import { normalizeMenu } from "../../../backend/src/utils/menu";
 import { days, meals, type Day } from "../types";
 export function useData<T>(path: string) {
   const [data, setData] = useState<T | null>(null),
@@ -27,6 +28,12 @@ export function useData<T>(path: string) {
       active = false;
     };
   }, [path, version]);
+  useEffect(() => {
+    if (path !== "/menu") return;
+    const refresh = () => setVersion((v) => v + 1);
+    window.addEventListener("ootagpt:menu-updated", refresh);
+    return () => window.removeEventListener("ootagpt:menu-updated", refresh);
+  }, [path]);
   return { data, error, loading, reload: () => setVersion((v) => v + 1) };
 }
 export function State({
@@ -152,9 +159,13 @@ export function Confirm({
 export function MenuTable({
   value,
   onChange,
+  comparison,
+  showPrevious = false,
 }: {
   value: Day[];
   onChange?: (v: Day[]) => void;
+  comparison?: Day[];
+  showPrevious?: boolean;
 }) {
   return (
     <div className="table-scroll">
@@ -178,8 +189,25 @@ export function MenuTable({
                 </th>
                 {meals.map((m) => {
                   const key = m.toLowerCase() as "breakfast";
+                  const previous =
+                    comparison?.find((d) => d.day === day)?.[key] ?? [];
+                  const changed =
+                    comparison !== undefined &&
+                    normalizeMenu(previous) !== normalizeMenu(row?.[key] ?? []);
                   return (
-                    <td key={m}>
+                    <td
+                      key={m}
+                      className={changed ? "schedule-cell-changed" : undefined}
+                      data-changed={changed || undefined}
+                    >
+                      {changed && (
+                        <span className="sr-only">Changed meal. </span>
+                      )}
+                      {changed && showPrevious && (
+                        <small className="schedule-previous">
+                          Was: {previous.join(", ") || "No active meal"}
+                        </small>
+                      )}
                       {onChange ? (
                         <textarea
                           aria-label={`${day} ${m} dishes, comma separated`}

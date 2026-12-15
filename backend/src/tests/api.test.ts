@@ -151,15 +151,13 @@ describe("persisted API workflows through the serverless entry", () => {
       quantitySuggestions: [],
       suggestedPurchases: [],
     };
-    const provider = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            choices: [{ message: { content: JSON.stringify(suggestion) } }],
-          }),
-        ),
-      );
+    const provider = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify(suggestion) } }],
+        }),
+      ),
+    );
     const ids: string[] = [];
     try {
       for (let i = 0; i < 3; i++) {
@@ -174,6 +172,17 @@ describe("persisted API workflows through the serverless entry", () => {
         .send({ expectedStudents: 100 });
       expect(generated.status).toBe(201);
       expect(generated.body.data.weeklyMenu).toHaveLength(7);
+      expect(generated.body.data.analysisOverview).toMatchObject({
+        recordCount: 3,
+        averageStudents: 100,
+        wastePercentage: 30,
+        totalWasteKg: 51,
+      });
+      expect(generated.body.data.quantityComparisons[0]).toMatchObject({
+        comparablePreparedKg: 50,
+        recommendedCookedFoodKg: 36.75,
+        adjustmentKg: -13.25,
+      });
       expect(
         generated.body.data.quantitySuggestions[0].recommendedCookedFoodKg,
       ).toBe(36.75);

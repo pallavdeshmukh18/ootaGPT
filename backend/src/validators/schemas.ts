@@ -105,3 +105,72 @@ export const generateSchema = z.object({
 });
 export type Waste = z.infer<typeof wasteSchema>;
 export type Inventory = z.infer<typeof inventorySchema>;
+
+// Keep the original schema readable for saved records and API compatibility.
+export const insightGenerationSchema = recommendationSchema.extend({
+  summary: z.string().trim().min(1).max(450),
+  insights: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1).max(80),
+        description: z.string().trim().min(1).max(280),
+        category,
+      }),
+    )
+    .max(3),
+  recommendations: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1).max(80),
+        description: z.string().trim().min(1).max(320),
+        reason: z.string().trim().min(1).max(280),
+        priority: z.enum(["high", "medium", "low"]),
+        category,
+      }),
+    )
+    .max(6),
+  suggestedPurchases: z
+    .array(
+      z.object({
+        ingredient: z.string().trim().min(1).max(100),
+        reason: z.string().trim().min(1).max(180),
+      }),
+    )
+    .max(12),
+});
+export const scheduleRequestSchema = generateSchema
+  .extend({
+    previousScheduleId: z
+      .string()
+      .regex(/^[a-f\d]{24}$/i, "Invalid previous schedule ID")
+      .optional(),
+  })
+  .strict();
+export const scheduleChangeSchema = z.object({
+  day: z.enum(days),
+  mealType: z.enum(meals),
+  previousMenu: z.array(z.string().trim().min(1).max(100)).max(20),
+  suggestedMenu: dishes,
+  reason: z.string().trim().min(1).max(180),
+});
+export const scheduleSchema = z.object({
+  summary: z.string().trim().min(1).max(450),
+  weeklyMenu: weekSchema,
+  changes: z.array(scheduleChangeSchema).max(28),
+  suggestedPurchases: z
+    .array(
+      z.object({
+        ingredient: z.string().trim().min(1).max(100),
+        reason: z.string().trim().min(1).max(180),
+      }),
+    )
+    .max(12),
+  unmetConstraints: z.array(z.string().trim().min(1).max(240)).max(8),
+});
+export type MenuDay = z.infer<typeof daySchema>;
+export type ScheduleChange = z.infer<typeof scheduleChangeSchema>;
+// Generation explains only the important changes; persistence can hold all 28
+// deterministic differences, including retained reasons from earlier revisions.
+export const scheduleGenerationSchema = scheduleSchema.extend({
+  changes: z.array(scheduleChangeSchema).max(6),
+});

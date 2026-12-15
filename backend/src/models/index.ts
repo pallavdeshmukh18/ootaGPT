@@ -58,6 +58,24 @@ export const Recommendation = cachedModel(
   "Recommendation",
   new Schema(
     {
+      generationType: {
+        type: String,
+        enum: ["insights", "schedule"],
+        default: "insights",
+      },
+      analysisOverview: Schema.Types.Mixed,
+      keyFindings: [Schema.Types.Mixed],
+      quantityComparisons: [Schema.Types.Mixed],
+      inventoryOverview: Schema.Types.Mixed,
+      activeMenuSnapshot: [day],
+      changes: [Schema.Types.Mixed],
+      modifiedMeals: Number,
+      unchangedMeals: Number,
+      unmetConstraints: [String],
+      previousScheduleId: {
+        type: Schema.Types.ObjectId,
+        ref: "Recommendation",
+      },
       summary: String,
       insights: [Schema.Types.Mixed],
       recommendations: [Schema.Types.Mixed],

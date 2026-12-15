@@ -20,6 +20,10 @@ export function recommendationContext(
     surplusWasteKg: g.surplus,
     preparationWasteKg: g.preparation,
     consumedPerStudentKg: g.consumedPerStudent,
+    averagePreparedKg: g.prepared / g.count,
+    preparedPerStudentKg: g.students ? g.prepared / g.students : 0,
+    plateWastePercentage: g.prepared ? (g.plate / g.prepared) * 100 : 0,
+    surplusWastePercentage: g.prepared ? (g.surplus / g.prepared) * 100 : 0,
   });
   const record = (r: Waste | null) =>
     r
@@ -32,6 +36,51 @@ export function recommendationContext(
           preparationWasteKg: r.preparationWasteKg,
         }
       : null;
+  const weekend = (l: Waste) =>
+    [0, 6].includes(new Date(l.date + "T12:00:00Z").getUTCDay());
+  const attendance = stats.byMeal.map((m) => {
+    const recorded = logs.filter((l) => l.mealType === m.name);
+    const weekday = recorded.filter((l) => !weekend(l)),
+      weekends = recorded.filter(weekend);
+    return {
+      mealType: m.name,
+      weekdayRecords: weekday.length,
+      weekendRecords: weekends.length,
+      weekdayAverageStudents: weekday.length
+        ? weekday.reduce((s, l) => s + l.studentCount, 0) / weekday.length
+        : null,
+      weekendAverageStudents: weekends.length
+        ? weekends.reduce((s, l) => s + l.studentCount, 0) / weekends.length
+        : null,
+    };
+  });
+  const dayGroups = new Map<string, Waste[]>();
+  for (const l of logs) {
+    const name =
+      new Date(l.date + "T12:00:00Z").toLocaleDateString("en-US", {
+        weekday: "long",
+        timeZone: "UTC",
+      }) +
+      " " +
+      l.mealType;
+    dayGroups.set(name, [...(dayGroups.get(name) || []), l]);
+  }
+  const mealDayPatterns = [...dayGroups]
+    .filter(([, records]) => records.length >= 3)
+    .map(([name, records]) => {
+      const a = analytics(records);
+      return {
+        name,
+        records: records.length,
+        plateWastePercentage: a.wastePercentage
+          ? (a.plate / a.prepared) * 100
+          : 0,
+        averagePlateWasteKg: a.plate / records.length,
+        averageStudents: a.averageStudents,
+      };
+    })
+    .sort((a, b) => b.plateWastePercentage - a.plateWastePercentage)
+    .slice(0, 4);
   const context = {
     currentMenu:
       menu?.days?.map((d: any) => ({
@@ -63,6 +112,8 @@ export function recommendationContext(
       preparedPerStudentKg: stats.preparedPerStudent,
       consumedPerStudentKg: stats.consumedPerStudent,
       byMeal: stats.byMeal.map(group),
+      attendance,
+      mealDayPatterns,
       combinations: stats.combinations.slice(0, 10).map(group),
       dailyTrends: stats.daily.map((d) => ({
         date: d.name,

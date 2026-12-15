@@ -20,18 +20,18 @@ import {
   wasteSchema,
   inventorySchema,
   generateSchema,
+  scheduleRequestSchema,
+  scheduleSchema,
+  weekSchema,
+  type MenuDay,
   calendar,
   meals,
   type Waste,
   type Inventory,
 } from "./validators/schemas.js";
-import {
-  analytics,
-  today,
-  shiftDate,
-  quantities,
-} from "./services/analytics.js";
-import { recommendationContext } from "./services/recommendation-context.js";
+import { analytics, quantities } from "./services/analytics.js";
+import { loadPlanningData } from "./services/planning.js";
+import { generateSchedule, compareMenus } from "./services/schedule.js";
 import { generateAI, ServiceError } from "./services/ai.js";
 export const app = express();
 // Production is same-origin. An explicit extra origin is optional, never wildcard.
@@ -219,7 +219,9 @@ app.get(
     const [logs, stock, latest] = await Promise.all([
       WasteLog.find(dateFilter(q.from, q.to)).lean(),
       InventoryItem.find().lean(),
-      Recommendation.findOne().sort({ createdAt: -1 }).lean(),
+      Recommendation.findOne({ generationType: { $ne: "schedule" } })
+        .sort({ createdAt: -1 })
+        .lean(),
     ]);
     return ok(res, {
       ...analytics(logs as Waste[], stock as Inventory[]),
@@ -230,13 +232,15 @@ app.get(
 app.get(
   "/api/recommendations/latest",
   route(async (_req, res) =>
-    ok(res, await Recommendation.findOne().sort({ createdAt: -1 })),
+    ok(
+      res,
+      await Recommendation.findOne({
+        generationType: { $ne: "schedule" },
+      }).sort({ createdAt: -1 }),
+    ),
   ),
 );
-// Best-effort guards only: each serverless instance has independent memory.
-let generating = false;
-app.post(
-  "/api/recommendations/generate",
+const generationLimit = () =>
   rateLimit({
     windowMs: 60000,
     limit: 3,
@@ -247,7 +251,12 @@ app.post(
         success: false,
         message: "Please wait before generating more recommendations.",
       }),
-  }),
+  });
+// Best-effort guards only: each serverless instance has independent memory.
+let generating = false;
+app.post(
+  "/api/recommendations/generate",
+  generationLimit(),
   route(async (req, res) => {
     const inputs = generateSchema.parse(req.body);
     if (generating)
@@ -257,25 +266,13 @@ app.post(
       );
     generating = true;
     try {
-      const to = today(),
-        from = shiftDate(to, -29);
-      const [logs, stock, menu] = await Promise.all([
-        WasteLog.find(dateFilter(from, to)).lean(),
-        InventoryItem.find().lean(),
-        WeeklyMenu.findById("active").lean(),
-      ]);
-      const output = await generateAI(
-        recommendationContext(
-          menu,
-          stock as Inventory[],
-          logs as Waste[],
-          inputs,
-          env.FOOD_QUANTITY_BUFFER_PERCENT,
-          { from, to },
-        ),
-      );
+      const plan = await loadPlanningData(inputs);
+      const output = await generateAI({
+        ...plan.context,
+        quantityComparisons: plan.snapshot.quantityComparisons,
+      });
       output.quantitySuggestions = quantities(
-        logs as Waste[],
+        plan.logs,
         inputs.expectedStudents,
         env.FOOD_QUANTITY_BUFFER_PERCENT,
       );
@@ -284,14 +281,154 @@ app.post(
         await Recommendation.create({
           ...output,
           ...inputs,
+          generationType: "insights",
+          ...plan.snapshot,
           model: env.GROQ_MODEL,
-          dataRange: { from, to, recordCount: logs.length },
+          dataRange: {
+            from: plan.from,
+            to: plan.to,
+            recordCount: plan.logs.length,
+          },
         }),
         201,
       );
     } finally {
       generating = false;
     }
+  }),
+);
+let generatingSchedule = false;
+app.get(
+  "/api/recommendations/schedule/latest",
+  route(async (_req, res) =>
+    ok(
+      res,
+      await Recommendation.findOne({ generationType: "schedule" }).sort({
+        createdAt: -1,
+      }),
+    ),
+  ),
+);
+app.post(
+  "/api/recommendations/schedule/generate",
+  generationLimit(),
+  route(async (req, res) => {
+    const inputs = scheduleRequestSchema.parse(req.body);
+    if (generatingSchedule)
+      throw new ServiceError(409, "A schedule is already being generated.");
+    generatingSchedule = true;
+    try {
+      const previous = inputs.previousScheduleId
+        ? await Recommendation.findOne({
+            _id: inputs.previousScheduleId,
+            generationType: "schedule",
+          }).lean()
+        : null;
+      if (inputs.previousScheduleId && !previous)
+        throw new ServiceError(404, "Previous schedule not found.");
+      const previousMenu = previous ? scheduleSchema.safeParse(previous) : null;
+      if (previousMenu && !previousMenu.success)
+        throw new ServiceError(
+          409,
+          "The previous schedule is invalid. Generate a fresh schedule instead.",
+        );
+      const plan = await loadPlanningData(inputs);
+      const latest = await Recommendation.findOne({
+        generationType: { $ne: "schedule" },
+      })
+        .sort({ createdAt: -1 })
+        .lean();
+      const output = await generateSchedule({
+        ...plan.context,
+        statistics: {
+          ...plan.context.statistics,
+          dailyTrends: undefined,
+          highest: undefined,
+          lowest: undefined,
+          combinations: plan.context.statistics.combinations.slice(0, 6),
+        },
+        inventory: plan.context.inventory.filter(
+          (i: { status: string; quantity: number }) =>
+            i.status !== "expired" && i.quantity > 0,
+        ),
+        excludedExpiredItems: plan.snapshot.inventoryOverview.expiredCount,
+        relevantRecommendations: latest
+          ? {
+              generatedAt: latest.createdAt,
+              dataRange: latest.dataRange,
+              items: latest.recommendations?.slice(0, 6).map((r) => ({
+                title: String(r.title).slice(0, 80),
+                action: String(r.description).slice(0, 180),
+                evidence: String(r.reason).slice(0, 180),
+                category: r.category,
+              })),
+            }
+          : null,
+        previousSchedule: previousMenu?.success
+          ? previousMenu.data.weeklyMenu
+          : null,
+      });
+      const active = plan.menu?.days.map((d) => ({
+        day: d.day,
+        breakfast: [...d.breakfast],
+        lunch: [...d.lunch],
+        snacks: [...d.snacks],
+        dinner: [...d.dinner],
+      })) as MenuDay[] | undefined;
+      const comparison = compareMenus(
+        active ?? [],
+        output.weeklyMenu,
+        output.changes,
+        previousMenu?.success ? previousMenu.data.weeklyMenu : [],
+        (previous?.changes ?? []) as any,
+      );
+      return ok(
+        res,
+        await Recommendation.create({
+          ...output,
+          ...comparison,
+          ...inputs,
+          generationType: "schedule",
+          activeMenuSnapshot: active ?? [],
+          model: env.GROQ_MODEL,
+          dataRange: {
+            from: plan.from,
+            to: plan.to,
+            recordCount: plan.logs.length,
+          },
+        }),
+        201,
+      );
+    } finally {
+      generatingSchedule = false;
+    }
+  }),
+);
+app.post(
+  "/api/recommendations/schedule/:id/apply",
+  route(async (req, res) => {
+    z.object({ confirmed: z.literal(true) }).parse(req.body);
+    const result = await Recommendation.findOne({
+      _id: req.params.id,
+      generationType: "schedule",
+    });
+    if (!result) throw new ServiceError(404, "Schedule not found.");
+    const parsed = weekSchema.safeParse(
+      result.weeklyMenu.map((d) => d.toObject()),
+    );
+    if (!parsed.success)
+      throw new ServiceError(
+        409,
+        "The saved schedule is invalid and cannot be applied.",
+      );
+    return ok(
+      res,
+      await WeeklyMenu.findByIdAndUpdate(
+        "active",
+        { days: parsed.data },
+        { returnDocument: "after", upsert: true, runValidators: true },
+      ),
+    );
   }),
 );
 app.post(

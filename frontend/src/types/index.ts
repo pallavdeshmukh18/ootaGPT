@@ -38,6 +38,12 @@ export type Stock = {
   notes?: string;
 };
 export type Advice = {
+  analysisOverview?: AnalysisOverview;
+  keyFindings?: { title: string; description: string; category: string }[];
+  quantityComparisons?: QuantityComparison[];
+  inventoryOverview?: InventoryEvidence;
+  additionalInstructions?: string;
+  expectedStudents?: number;
   _id: string;
   createdAt: string;
   summary: string;
@@ -57,5 +63,61 @@ export type Advice = {
     reason: string;
   }[];
   suggestedPurchases: { ingredient: string; reason: string }[];
+  dataRange: { from: string; to: string; recordCount: number };
+};
+export type AnalysisOverview = {
+  from: string;
+  to: string;
+  recordCount: number;
+  averageStudents: number;
+  wastePercentage: number;
+  totalWasteKg: number;
+};
+export type QuantityComparison = {
+  mealType: string;
+  expectedStudents: number;
+  historicalAveragePreparedKg: number;
+  historicalAverageStudents: number;
+  comparablePreparedKg: number;
+  recommendedCookedFoodKg: number;
+  adjustmentKg: number;
+  reason: string;
+  records: number;
+};
+export type InventoryEvidenceItem = {
+  name: string;
+  quantity: number;
+  unit: string;
+  expiryDate: string | null;
+};
+export type InventoryEvidence = {
+  expiring: InventoryEvidenceItem[];
+  available: InventoryEvidenceItem[];
+  outOfStock: InventoryEvidenceItem[];
+  expiredCount: number;
+};
+export type ScheduleChange = {
+  day: string;
+  mealType: string;
+  previousMenu: string[];
+  suggestedMenu: string[];
+  reason: string;
+};
+export type GeneratedSchedule = {
+  _id: string;
+  generationType: "schedule";
+  weeklyMenu: Day[];
+  activeMenuSnapshot: Day[];
+  summary: string;
+  changes: ScheduleChange[];
+  modifiedMeals: number;
+  unchangedMeals: number;
+  suggestedPurchases: { ingredient: string; reason: string }[];
+  unmetConstraints: string[];
+  previousScheduleId?: string;
+  additionalInstructions?: string;
+  expectedStudents?: number;
+  createdAt: string;
+  model: string;
   dataRange: { from: string; to: string; recordCount: number };
 };

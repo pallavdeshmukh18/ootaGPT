@@ -5,11 +5,8 @@ export const shiftDate = (date: string, n: number) =>
   new Date(Date.parse(date + "T12:00:00Z") + n * 86400000)
     .toISOString()
     .slice(0, 10);
-export const normalizeMenu = (items: string[]) =>
-  items
-    .map((s) => s.trim().toLowerCase().replace(/\s+/g, " "))
-    .sort()
-    .join(" · ");
+import { normalizeMenu } from "../utils/menu.js";
+export { normalizeMenu } from "../utils/menu.js";
 export function expiryStatus(
   item: Pick<Inventory, "quantity" | "expiryDate">,
   date = today(),
