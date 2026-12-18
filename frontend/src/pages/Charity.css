@@ -1,0 +1,303 @@
+.charity-page .golden-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  padding: 34px 36px;
+  margin-bottom: 24px;
+  background: linear-gradient(135deg, #102e24 0%, #194230 55%, #3a3517 100%);
+  border: 1px solid #d4a63a55;
+  color: #f8f5e9;
+  box-shadow: 0 14px 36px #102e241f;
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 28px;
+  align-items: center;
+}
+
+.charity-page .golden-hero::before {
+  content: "";
+  position: absolute;
+  top: -80px;
+  right: -60px;
+  width: 280px;
+  height: 280px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #f3c44d33 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.charity-page .golden-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+  color: #f7cf63;
+  background: #f7cf631a;
+  border: 1px solid #f7cf6344;
+  padding: 6px 12px;
+  border-radius: 999px;
+  margin-bottom: 14px;
+}
+
+.charity-page .golden-hero h2 {
+  font-size: 30px;
+  line-height: 1.2;
+  letter-spacing: -0.9px;
+  color: #ffffff;
+  margin: 0 0 12px;
+}
+
+.charity-page .golden-hero h2 span {
+  color: #f7cf63;
+}
+
+.charity-page .golden-hero p {
+  color: #d6dfd2;
+  font-size: 14px;
+  line-height: 1.65;
+  margin: 0;
+  max-width: 560px;
+}
+
+.charity-page .golden-metrics-box {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  position: relative;
+  z-index: 1;
+}
+
+.charity-page .golden-metric {
+  background: #ffffff10;
+  border: 1px solid #f7cf6333;
+  border-radius: 12px;
+  padding: 16px;
+  backdrop-filter: blur(6px);
+}
+
+.charity-page .golden-metric small {
+  display: block;
+  font-size: 11px;
+  color: #e4d9b6;
+  margin-bottom: 6px;
+}
+
+.charity-page .golden-metric strong {
+  font-size: 24px;
+  font-weight: 700;
+  color: #f7cf63;
+  letter-spacing: -0.5px;
+}
+
+.charity-page .india-facts-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.charity-page .fact-card {
+  background: #fff;
+  border: 1px solid #e1e7d8;
+  border-top: 3px solid #d4a63a;
+  border-radius: 13px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.charity-page .fact-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.charity-page .fact-source {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: #8c6a17;
+  background: #fdf6e2;
+  border: 1px solid #efd693;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.charity-page .fact-value {
+  font-size: 26px;
+  font-weight: 700;
+  color: #102e24;
+  letter-spacing: -0.7px;
+}
+
+.charity-page .fact-card h3 {
+  font-size: 14px;
+  color: #233c32;
+  margin: 0;
+}
+
+.charity-page .fact-card p {
+  font-size: 12.5px;
+  color: #667568;
+  margin: 0;
+  line-height: 1.55;
+}
+
+.charity-page .calculator-card {
+  background: linear-gradient(180deg, #fffdf6 0%, #ffffff 100%);
+  border: 1px solid #ead8a4;
+}
+
+.charity-page .calc-slider-wrap {
+  margin: 18px 0;
+  padding: 16px 18px;
+  background: #f9f6ea;
+  border: 1px solid #ead8a4;
+  border-radius: 12px;
+}
+
+.charity-page .calc-slider-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  gap: 12px;
+}
+
+.charity-page .calc-slider-header b {
+  font-size: 18px;
+  color: #8c6a17;
+}
+
+.charity-page .calc-slider {
+  width: 100%;
+  accent-color: #c89624;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+.charity-page .calc-results {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.charity-page .calc-pill {
+  background: #fff;
+  border: 1px solid #e6dec3;
+  border-radius: 10px;
+  padding: 14px;
+}
+
+.charity-page .calc-pill small {
+  display: block;
+  color: #778370;
+  margin-bottom: 4px;
+}
+
+.charity-page .calc-pill strong {
+  font-size: 20px;
+  color: #1d3b2b;
+}
+
+.charity-page .ngo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 14px;
+}
+
+.charity-page .ngo-card {
+  border: 1px solid #e1e7d8;
+  border-radius: 12px;
+  padding: 18px;
+  background: #fafbf7;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.charity-page .ngo-card h3 {
+  font-size: 16px;
+  color: #102e24;
+  margin: 0 0 4px;
+}
+
+.charity-page .ngo-card p {
+  margin: 0;
+  font-size: 12.5px;
+  color: #637364;
+  line-height: 1.55;
+}
+
+.charity-page .ngo-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11px;
+  color: #506747;
+}
+
+.charity-page .ngo-meta span {
+  background: #eef3e8;
+  padding: 4px 9px;
+  border-radius: 999px;
+}
+
+.charity-page .reuse-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.charity-page .reuse-card {
+  background: #fff;
+  border: 1px solid #e1e7d8;
+  border-radius: 13px;
+  padding: 20px;
+}
+
+.charity-page .reuse-card ul {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  color: #5a6a5c;
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+@media (max-width: 1024px) {
+  .charity-page .golden-hero {
+    grid-template-columns: 1fr;
+  }
+  .charity-page .india-facts-grid,
+  .charity-page .reuse-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .charity-page .calc-results {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .charity-page .golden-hero {
+    padding: 22px 20px;
+  }
+  .charity-page .golden-hero h2 {
+    font-size: 24px;
+  }
+  .charity-page .india-facts-grid,
+  .charity-page .ngo-grid,
+  .charity-page .reuse-grid,
+  .charity-page .calc-results,
+  .charity-page .golden-metrics-box {
+    grid-template-columns: 1fr;
+  }
+}

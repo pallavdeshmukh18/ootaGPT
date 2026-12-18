@@ -40,7 +40,47 @@ export default function WasteLog() {
   const [form, setForm] = useState<Waste>(blank()),
     [open, setOpen] = useState(false),
     [busy, setBusy] = useState(false),
-    [menuText, setMenuText] = useState("");
+    [menuText, setMenuText] = useState(""),
+    [selectedMenuOption, setSelectedMenuOption] = useState("");
+  const weeklyDishes = Array.from(
+    new Set(
+      (menu.data?.days || []).flatMap((d) =>
+        meals.flatMap(
+          (m) => d[m.toLowerCase() as "breakfast" | "lunch" | "snacks" | "dinner"] || [],
+        ),
+      ),
+    ),
+  )
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b));
+  const weeklyMealPresets = (menu.data?.days || []).flatMap((d) =>
+    meals.flatMap((m) => {
+      const items =
+        d[m.toLowerCase() as "breakfast" | "lunch" | "snacks" | "dinner"] || [];
+      return items.length ? [{ day: d.day, meal: m, items }] : [];
+    }),
+  );
+  function addDishFromDropdown(value: string) {
+    if (!value) return;
+    if (value.startsWith("preset:")) {
+      const [, day, mealName] = value.split(":");
+      const preset = weeklyMealPresets.find(
+        (p) => p.day === day && p.meal === mealName,
+      );
+      if (preset) setMenuText(preset.items.join(", "));
+    } else if (value.startsWith("dish:")) {
+      const dish = value.slice(5);
+      const current = menuText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (!current.some((c) => c.toLowerCase() === dish.toLowerCase())) {
+        setMenuText([...current, dish].join(", "));
+      }
+    }
+    setSelectedMenuOption("");
+  }
   useEffect(() => {
     if (open) document.querySelector<HTMLElement>(".editor input")?.focus();
   }, [open]);
@@ -265,6 +305,38 @@ export default function WasteLog() {
                   {meals.map((m) => (
                     <option key={m}>{m}</option>
                   ))}
+                </select>
+              </Field>
+              <Field label="Weekly menu items (pick to add)">
+                <select
+                  aria-label="Weekly menu items"
+                  value={selectedMenuOption}
+                  onChange={(e) => addDishFromDropdown(e.target.value)}
+                >
+                  <option value="">
+                    Select any dish or meal from this week…
+                  </option>
+                  {weeklyDishes.length > 0 && (
+                    <optgroup label="All dishes this week">
+                      {weeklyDishes.map((dish) => (
+                        <option key={dish} value={`dish:${dish}`}>
+                          + {dish}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {weeklyMealPresets.length > 0 && (
+                    <optgroup label="Load a full meal from weekly menu">
+                      {weeklyMealPresets.map((p) => (
+                        <option
+                          key={`${p.day}-${p.meal}`}
+                          value={`preset:${p.day}:${p.meal}`}
+                        >
+                          {p.day} · {p.meal} ({p.items.join(", ")})
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
               </Field>
               <Field label="Menu items (comma separated)">

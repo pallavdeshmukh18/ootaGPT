@@ -19,6 +19,8 @@ import {
   X,
   House,
   Calendar,
+  UserMinus,
+  HeartHandshake,
 } from "lucide-react";
 import { Toaster } from "sonner";
 import Dashboard from "./pages/Dashboard";
@@ -26,6 +28,8 @@ import WeeklyMenu from "./pages/WeeklyMenu";
 import WasteLog from "./pages/WasteLog";
 import Inventory from "./pages/Inventory";
 import Recommendations from "./pages/Recommendations";
+import MealOptOut from "./pages/MealOptOut";
+import Charity from "./pages/Charity";
 import { productName } from "./types";
 const Landing = lazy(() => import("./pages/Landing"));
 function Workspace() {
@@ -39,6 +43,8 @@ function Workspace() {
         "/waste-log": "Daily Waste Log",
         "/inventory": "Grocery Inventory",
         "/recommendations": "AI Recommendations",
+        "/meal-opt-out": "Meal Opt-Out",
+        "/charity": "Food Rescue & NGOs",
       } as Record<string, string>
     )[location.pathname] || "Workspace";
   const dateLabel = new Intl.DateTimeFormat("en-IN", {
@@ -85,6 +91,16 @@ function Workspace() {
               to: "/recommendations",
               label: "AI Recommendations",
               icon: Sparkles,
+            },
+            {
+              to: "/meal-opt-out",
+              label: "Meal Opt-Out",
+              icon: UserMinus,
+            },
+            {
+              to: "/charity",
+              label: "Food Rescue & NGOs",
+              icon: HeartHandshake,
             },
           ].map((i) => (
             <NavLink
@@ -152,6 +168,8 @@ function Workspace() {
             <Route path="/waste-log" element={<WasteLog />} />
             <Route path="/inventory" element={<Inventory />} />
             <Route path="/recommendations" element={<Recommendations />} />
+            <Route path="/meal-opt-out" element={<MealOptOut />} />
+            <Route path="/charity" element={<Charity />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Routes>
         </main>
